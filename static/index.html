@@ -226,7 +226,7 @@
         <input id="shareEmail" type="email" required placeholder="colleague@company.com" />
         <label for="sharePermission">Permission Level</label>
         <select id="sharePermission">
-          <option value="view">View only (cannot download)</option>
+          <option value="view">View only (no original PDF download)</option>
           <option value="download">View &amp; Download</option>
         </select>
         <button type="submit" style="width: 100%;">Grant Access</button>
@@ -385,7 +385,7 @@
                   <div class="doc-meta">${fmtBytes(doc.size_bytes)} · ID: <code>${esc(doc.id)}</code></div>
                 </div>
                 <div class="actions">
-                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}')">View</button>
+                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}', 'owner')">View</button>
                   <a href="/api/documents/${doc.id}/download"><button class="secondary small" type="button">Download</button></a>
                   <button class="small" onclick="openShareModal('${doc.id}', '${encodeInlineParam(doc.filename)}')">Share</button>
                   <button class="secondary small" onclick="openDocAudit('${doc.id}', '${encodeInlineParam(doc.filename)}')">Audit</button>
@@ -419,7 +419,7 @@
                   <div class="doc-meta">Owner: ${esc(doc.owner_name)} (${esc(doc.owner_email)}) · ${fmtBytes(doc.size_bytes)}</div>
                 </div>
                 <div class="actions">
-                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}')">View</button>
+                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}', '${doc.permission}')">View</button>
                   ${doc.permission === 'download'
                     ? `<a href="/api/documents/${doc.id}/download"><button class="small" type="button">Download</button></a>`
                     : ''}
@@ -502,7 +502,7 @@
       }
     }
 
-    async function openViewer(docId, filename, contentType) {
+    async function openViewer(docId, filename, contentType, permission = 'owner') {
       clearAlert();
       const bodyEl = document.getElementById('viewerBody');
       filename = decodeInlineParam(filename);
@@ -511,11 +511,52 @@
       bodyEl.innerHTML = '<p style="color:var(--muted);">Loading secure preview...</p>';
       document.getElementById('viewerModal').classList.add('open');
       const normalizedType = contentType.split(';', 1)[0].trim().toLowerCase();
-      if (
+      const isPdf = (
         normalizedType === 'application/pdf' ||
         normalizedType === 'application/x-pdf' ||
         filename.toLowerCase().endsWith('.pdf')
-      ) {
+      );
+      if (isPdf && permission === 'view') {
+        try {
+          const preview = await api(`/api/documents/${encodeURIComponent(docId)}/preview`);
+          let pageNumber = 1;
+          bodyEl.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px;">
+              <button class="secondary small" id="previewPrevious" type="button">Previous</button>
+              <span id="previewPageLabel"></span>
+              <button class="secondary small" id="previewNext" type="button">Next</button>
+            </div>
+            <img id="previewPageImage" alt="PDF page preview" style="display:block;max-width:100%;height:auto;margin:0 auto;border-radius:8px;" />
+          `;
+          const image = document.getElementById('previewPageImage');
+          const label = document.getElementById('previewPageLabel');
+          const previous = document.getElementById('previewPrevious');
+          const next = document.getElementById('previewNext');
+          const showPage = () => {
+            image.src = `/api/documents/${encodeURIComponent(docId)}/preview/${pageNumber}`;
+            label.textContent = `Page ${pageNumber} of ${preview.page_count}`;
+            previous.disabled = pageNumber === 1;
+            next.disabled = pageNumber === preview.page_count;
+          };
+          previous.addEventListener('click', () => {
+            if (pageNumber > 1) {
+              pageNumber -= 1;
+              showPage();
+            }
+          });
+          next.addEventListener('click', () => {
+            if (pageNumber < preview.page_count) {
+              pageNumber += 1;
+              showPage();
+            }
+          });
+          showPage();
+        } catch (err) {
+          bodyEl.innerHTML = `<p style="color:#fca5a5;">${esc(err.message)}</p>`;
+        }
+        return;
+      }
+      if (isPdf) {
         bodyEl.innerHTML = `<iframe src="/api/documents/${encodeURIComponent(docId)}/view" title="PDF preview" style="width:100%;height:60vh;border:none;border-radius:8px;"></iframe>`;
         return;
       }
