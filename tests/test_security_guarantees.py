@@ -109,6 +109,36 @@ class TrustVaultSecurityTests(unittest.TestCase):
         dl_res = self.colleague_client.get(f"/api/documents/{self.doc_id}/download")
         self.assertEqual(dl_res.status_code, 403)
 
+    def test_pdf_view_is_inline_and_same_origin_frameable(self):
+        pdf_bytes = b"%PDF-1.4\nminimal test PDF"
+        upload = self.owner_client.post(
+            "/api/documents",
+            files={"file": ("sample.PDF", pdf_bytes, "application/octet-stream")},
+        )
+        self.assertEqual(upload.status_code, 201)
+        doc_id = upload.json()["id"]
+
+        share = self.owner_client.post(
+            f"/api/documents/{doc_id}/shares",
+            json={"email": "bob@example.com", "permission": "download"},
+        )
+        self.assertEqual(share.status_code, 201)
+
+        view = self.colleague_client.get(f"/api/documents/{doc_id}/view")
+
+        self.assertEqual(view.status_code, 200)
+        self.assertEqual(view.headers["content-type"], "application/pdf")
+        self.assertTrue(view.headers["content-disposition"].startswith("inline;"))
+        self.assertEqual(view.headers["x-frame-options"], "SAMEORIGIN")
+        self.assertEqual(view.content, pdf_bytes)
+        self.assertEqual(self.owner_client.get("/").headers["x-frame-options"], "DENY")
+
+        download = self.colleague_client.get(f"/api/documents/{doc_id}/download")
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download.headers["content-type"], "application/pdf")
+        self.assertTrue(download.headers["content-disposition"].startswith("attachment;"))
+        self.assertEqual(download.content, pdf_bytes)
+
     def test_g4_owners_only_control(self):
         # Even after Bob receives download permission, Bob cannot share, revoke, delete, or read doc audit
         self.owner_client.post(
