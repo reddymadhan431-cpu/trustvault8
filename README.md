@@ -2,14 +2,10 @@
 
 Zero-trust document-sharing web application built with **FastAPI**, **SQLite**, and a responsive vanilla JS frontend.
 
-## Live Site
-
-[Open TrustVault](https://trustvault8.onrender.com)
-
 ## Security Guarantees
 - **G1 (Server-side authorization):** Every document metadata, view, download, share, revoke, and audit endpoint enforces session authentication and document-level authorization on the server.
 - **G2 (Immediate revocation):** Revoking a share updates `revoked_at` in SQLite; the next request to any endpoint immediately returns `403 Forbidden`.
-- **G3 (Permission levels):** `view` grants inline viewing only; `GET /api/documents/{id}/download` refuses `view`-only users with `403`.
+- **G3 (Permission levels):** `view` grants page-image previews for PDFs; view-only users cannot retrieve the original PDF through the view or download endpoints. The download endpoint returns `403` for view-only users. Screenshots cannot be prevented.
 - **G4 (Owner-only control):** Only the document owner (or an admin) can share, revoke, delete, or view a document's audit trail.
 - **G5 (Tamper-evident audit trail):** All security events (`SIGNUP`, `LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `UPLOAD`, `SHARE`, `REVOKE`, `VIEW`, `DOWNLOAD`, `DELETE`, `ACCESS_DENIED`) are appended to a SHA-256 hash-chained `audit_logs` table protected by SQLite `BEFORE UPDATE` and `BEFORE DELETE` triggers.
 
