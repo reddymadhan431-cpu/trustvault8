@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustVault — Zero-Trust Document Sharing</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121933;
+      --surface-2: #192244;
+      --border: #27325c;
+      --text: #e8ecf8;
+      --muted: #98a4c7;
+      --accent: #4f7cff;
+      --accent-hover: #3b66e6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 0 24px; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), #7c5cff);
+      display: grid; place-items: center; font-weight: 800; color: #fff;
+    }
+    .user-bar { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: var(--muted); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+    }
+    .auth-wrap { max-width: 440px; margin: 60px auto; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-size: 0.95rem; margin-bottom: 14px;
+    }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 9px 15px; font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    button.secondary:hover { background: #222d58; }
+    button.danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    button.danger:hover { background: rgba(239, 68, 68, 0.28); }
+    button.small { padding: 5px 10px; font-size: 0.8rem; }
+    .alert {
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.9rem; display: none;
+    }
+    .alert.error { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; display: block; }
+    .alert.success { background: rgba(34, 197, 94, 0.15); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; display: block; }
+    .doc-row {
+      border: 1px solid var(--border); background: var(--surface-2);
+      border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+    }
+    .doc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .doc-title { font-weight: 600; font-size: 1rem; word-break: break-word; }
+    .doc-meta { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .shares-list { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; }
+    .share-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 999px; font-size: 0.8rem;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    }
+    .badge.view { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .badge.download { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .badge.verified { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .badge.broken { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: #93c5fd; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 8, 20, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      max-width: 760px; width: 100%; max-height: 86vh; overflow: auto; padding: 22px;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    pre.viewer {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px; overflow: auto; max-height: 55vh; white-space: pre-wrap; word-break: break-word;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">TV</div>
+        <div>TrustVault</div>
+      </div>
+      <div class="user-bar hidden" id="userBar">
+        <span id="userLabel"></span>
+        <button class="secondary small" onclick="logout()">Log out</button>
+      </div>
+    </header>
+
+    <div id="globalAlert" class="alert"></div>
+
+    <!-- Auth View -->
+    <div id="authView" class="auth-wrap card">
+      <div class="tabs">
+        <button class="tab-btn active" id="loginTabBtn" onclick="switchAuthMode('login')">Log in</button>
+        <button class="tab-btn" id="signupTabBtn" onclick="switchAuthMode('signup')">Sign up</button>
+      </div>
+      <form id="authForm" onsubmit="submitAuth(event)">
+        <div id="nameFieldWrap" class="hidden">
+          <label for="authName">Full Name</label>
+          <input id="authName" type="text" placeholder="Ada Lovelace" />
+        </div>
+        <label for="authEmail">Email</label>
+        <input id="authEmail" type="email" required placeholder="ada@company.com" />
+        <label for="authPassword">Password (min 8 chars)</label>
+        <input id="authPassword" type="password" required minlength="8" placeholder="••••••••" />
+        <button type="submit" id="authSubmitBtn" style="width: 100%;">Log in</button>
+      </form>
+    </div>
+
+    <!-- App View -->
+    <div id="appView" class="hidden">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabOwned" onclick="switchTab('owned')">My Documents</button>
+        <button class="tab-btn" id="tabShared" onclick="switchTab('shared')">Shared With Me</button>
+        <button class="tab-btn" id="tabAudit" onclick="switchTab('audit')">Audit Trail</button>
+      </div>
+
+      <!-- Owned Tab -->
+      <section id="panelOwned">
+        <div class="card">
+          <h3 style="margin-top: 0;">Upload Confidential Document</h3>
+          <p style="color: var(--muted); font-size: 0.88rem; margin-top: -6px;">
+            Uploaded files are private by default. Nobody can access them until you explicitly share them.
+          </p>
+          <form id="uploadForm" onsubmit="uploadDoc(event)" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input id="fileInput" type="file" required style="margin-bottom: 0; flex: 1; min-width: 220px;" />
+            <button type="submit">Upload Private File</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top: 0;">Documents You Own</h3>
+          <div id="ownedList">Loading...</div>
+        </div>
+      </section>
+
+      <!-- Shared Tab -->
+      <section id="panelShared" class="hidden">
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+            <h3 style="margin-top: 0;">Shared With You</h3>
+            <button class="secondary small" type="button" onclick="loadDocuments()">Refresh</button>
+          </div>
+          <div id="sharedList">Loading...</div>
+        </div>
+      </section>
+
+      <!-- Audit Tab -->
+      <section id="panelAudit" class="hidden">
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <h3 style="margin: 0;">Tamper-Evident Audit Trail</h3>
+            <div id="chainStatus"></div>
+          </div>
+          <div style="overflow-x: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seq</th>
+                  <th>When (UTC)</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Document</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Share Modal -->
+  <div class="modal-backdrop" id="shareModal">
+    <div class="modal" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 style="margin: 0;">Share Document</h3>
+        <button class="secondary small" onclick="closeModal('shareModal')">Close</button>
+      </div>
+      <p id="shareDocName" style="color: var(--muted); font-size: 0.9rem; margin-top: 0;"></p>
+      <form onsubmit="submitShare(event)">
+        <label for="shareEmail">Colleague's Email</label>
+        <input id="shareEmail" type="email" required placeholder="colleague@company.com" />
+        <label for="sharePermission">Permission Level</label>
+        <select id="sharePermission">
+          <option value="view">View only (cannot download)</option>
+          <option value="download">View &amp; Download</option>
+        </select>
+        <button type="submit" style="width: 100%;">Grant Access</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Viewer Modal -->
+  <div class="modal-backdrop" id="viewerModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="viewerTitle" style="margin: 0;">Document Preview</h3>
+        <button class="secondary small" onclick="closeModal('viewerModal')">Close</button>
+      </div>
+      <div id="viewerBody"></div>
+    </div>
+  </div>
+
+  <script>
+    let authMode = 'login';
+    let currentUser = null;
+    let activeShareDocId = null;
+    let documentRefreshTimer = null;
+
+    function showAlert(msg, type = 'error') {
+      const el = document.getElementById('globalAlert');
+      el.textContent = msg;
+      el.className = 'alert ' + type;
+      if (type === 'success') {
+        setTimeout(() => { el.className = 'alert'; }, 3500);
+      }
+    }
+
+    function clearAlert() {
+      document.getElementById('globalAlert').className = 'alert';
+    }
+
+    function switchAuthMode(mode) {
+      authMode = mode;
+      clearAlert();
+      document.getElementById('loginTabBtn').classList.toggle('active', mode === 'login');
+      document.getElementById('signupTabBtn').classList.toggle('active', mode === 'signup');
+      document.getElementById('nameFieldWrap').classList.toggle('hidden', mode === 'login');
+      document.getElementById('authName').required = mode === 'signup';
+      document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Log in' : 'Create Account';
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, { credentials: 'same-origin', ...options });
+      const contentType = res.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await res.json() : null;
+      if (!res.ok) {
+        throw new Error((data && data.detail) || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      clearAlert();
+      const email = document.getElementById('authEmail').value;
+      const password = document.getElementById('authPassword').value;
+      const name = document.getElementById('authName').value;
+      try {
+        if (authMode === 'signup') {
+          currentUser = await api('/api/auth/signup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, name, password }),
+          });
+        } else {
+          currentUser = await api('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          });
+        }
+        renderSession();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    async function logout() {
+      await api('/api/auth/logout', { method: 'POST' });
+      currentUser = null;
+      if (documentRefreshTimer) {
+        clearInterval(documentRefreshTimer);
+        documentRefreshTimer = null;
+      }
+      renderSession();
+    }
+
+    function renderSession() {
+      const loggedIn = Boolean(currentUser);
+      document.getElementById('authView').classList.toggle('hidden', loggedIn);
+      document.getElementById('appView').classList.toggle('hidden', !loggedIn);
+      document.getElementById('userBar').classList.toggle('hidden', !loggedIn);
+      if (loggedIn) {
+        document.getElementById('userLabel').textContent = `${currentUser.name} (${currentUser.email})`;
+        loadDocuments();
+        loadAudit();
+        if (!documentRefreshTimer) {
+          documentRefreshTimer = setInterval(() => {
+            if (currentUser) loadDocuments();
+          }, 5000);
+        }
+      }
+    }
+
+    function switchTab(tab) {
+      ['owned', 'shared', 'audit'].forEach(t => {
+        document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
+        document.getElementById('panel' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'audit') loadAudit();
+      else loadDocuments();
+    }
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function encodeInlineParam(value) {
+      return encodeURIComponent(String(value ?? ''));
+    }
+
+    function decodeInlineParam(value) {
+      try {
+        return decodeURIComponent(String(value ?? ''));
+      } catch (_) {
+        return String(value ?? '');
+      }
+    }
+
+    function fmtBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    async function loadDocuments() {
+      try {
+        const data = await api('/api/documents');
+        const ownedEl = document.getElementById('ownedList');
+        if (!data.owned.length) {
+          ownedEl.innerHTML = '<p style="color: var(--muted);">No documents uploaded yet.</p>';
+        } else {
+          ownedEl.innerHTML = data.owned.map(doc => `
+            <div class="doc-row">
+              <div class="doc-top">
+                <div>
+                  <div class="doc-title">${esc(doc.filename)}</div>
+                  <div class="doc-meta">${fmtBytes(doc.size_bytes)} · ID: <code>${esc(doc.id)}</code></div>
+                </div>
+                <div class="actions">
+                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}')">View</button>
+                  <a href="/api/documents/${doc.id}/download"><button class="secondary small" type="button">Download</button></a>
+                  <button class="small" onclick="openShareModal('${doc.id}', '${encodeInlineParam(doc.filename)}')">Share</button>
+                  <button class="secondary small" onclick="openDocAudit('${doc.id}', '${encodeInlineParam(doc.filename)}')">Audit</button>
+                  <button class="danger small" onclick="deleteDoc('${doc.id}')">Delete</button>
+                </div>
+              </div>
+              <div class="shares-list">
+                ${doc.shares.length === 0
+                  ? '<span style="font-size:0.8rem;color:var(--muted);">Private — not shared with anyone</span>'
+                  : doc.shares.map(s => `
+                    <span class="share-pill">
+                      <span>${esc(s.email)}</span>
+                      <span class="badge ${s.permission}">${esc(s.permission)}</span>
+                      <button class="danger small" style="padding:2px 7px;" onclick="revokeShare('${doc.id}', '${s.user_id}')">Revoke</button>
+                    </span>
+                  `).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        const sharedEl = document.getElementById('sharedList');
+        if (!data.shared_with_me.length) {
+          sharedEl.innerHTML = '<p style="color: var(--muted);">No documents have been shared with you.</p>';
+        } else {
+          sharedEl.innerHTML = data.shared_with_me.map(doc => `
+            <div class="doc-row">
+              <div class="doc-top">
+                <div>
+                  <div class="doc-title">${esc(doc.filename)} <span class="badge ${doc.permission}">${esc(doc.permission)}</span></div>
+                  <div class="doc-meta">Owner: ${esc(doc.owner_name)} (${esc(doc.owner_email)}) · ${fmtBytes(doc.size_bytes)}</div>
+                </div>
+                <div class="actions">
+                  <button class="secondary small" onclick="openViewer('${doc.id}', '${encodeInlineParam(doc.filename)}', '${encodeInlineParam(doc.content_type)}')">View</button>
+                  ${doc.permission === 'download'
+                    ? `<a href="/api/documents/${doc.id}/download"><button class="small" type="button">Download</button></a>`
+                    : ''}
+                </div>
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    async function uploadDoc(e) {
+      e.preventDefault();
+      clearAlert();
+      const input = document.getElementById('fileInput');
+      if (!input.files.length) return;
+      const formData = new FormData();
+      formData.append('file', input.files[0]);
+      try {
+        await api('/api/documents', { method: 'POST', body: formData });
+        input.value = '';
+        showAlert('File uploaded privately.', 'success');
+        loadDocuments();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    function openShareModal(docId, filename) {
+      activeShareDocId = docId;
+      document.getElementById('shareDocName').textContent = decodeInlineParam(filename);
+      document.getElementById('shareEmail').value = '';
+      document.getElementById('shareModal').classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    async function submitShare(e) {
+      e.preventDefault();
+      clearAlert();
+      const email = document.getElementById('shareEmail').value;
+      const permission = document.getElementById('sharePermission').value;
+      try {
+        await api(`/api/documents/${activeShareDocId}/shares`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, permission }),
+        });
+        closeModal('shareModal');
+        showAlert(`Shared with ${email} (${permission}).`, 'success');
+        loadDocuments();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    async function revokeShare(docId, userId) {
+      clearAlert();
+      try {
+        await api(`/api/documents/${docId}/shares/${userId}`, { method: 'DELETE' });
+        showAlert('Access revoked immediately.', 'success');
+        loadDocuments();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    async function deleteDoc(docId) {
+      clearAlert();
+      try {
+        await api(`/api/documents/${docId}`, { method: 'DELETE' });
+        showAlert('Document deleted.', 'success');
+        loadDocuments();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    async function openViewer(docId, filename, contentType) {
+      clearAlert();
+      const bodyEl = document.getElementById('viewerBody');
+      filename = decodeInlineParam(filename);
+      contentType = decodeInlineParam(contentType);
+      document.getElementById('viewerTitle').textContent = filename;
+      bodyEl.innerHTML = '<p style="color:var(--muted);">Loading secure preview...</p>';
+      document.getElementById('viewerModal').classList.add('open');
+      try {
+        const res = await fetch(`/api/documents/${docId}/view`, { credentials: 'same-origin' });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || 'Access denied');
+        }
+        if (contentType.startsWith('image/')) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          bodyEl.innerHTML = `<img src="${url}" style="max-width:100%; border-radius:8px;" alt="Preview" />`;
+        } else if (contentType === 'application/pdf') {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          bodyEl.innerHTML = `<iframe src="${url}" style="width:100%;height:60vh;border:none;border-radius:8px;"></iframe>`;
+        } else {
+          const text = await res.text();
+          bodyEl.innerHTML = `<pre class="viewer">${esc(text)}</pre>`;
+        }
+      } catch (err) {
+        bodyEl.innerHTML = `<p style="color:#fca5a5;">${esc(err.message)}</p>`;
+      }
+    }
+
+    async function openDocAudit(docId, filename) {
+      filename = decodeInlineParam(filename);
+      document.getElementById('viewerTitle').textContent = `Audit Log — ${filename}`;
+      const bodyEl = document.getElementById('viewerBody');
+      bodyEl.innerHTML = '<p style="color:var(--muted);">Loading audit log...</p>';
+      document.getElementById('viewerModal').classList.add('open');
+      try {
+        const data = await api(`/api/documents/${docId}/audit`);
+        bodyEl.innerHTML = `
+          <p style="font-size:0.85rem;color:var(--muted);margin-top:0;">
+            Chain integrity: <span class="badge ${data.chain_verification.valid ? 'verified' : 'broken'}">
+              ${data.chain_verification.valid ? 'VERIFIED' : 'TAMPERED'}
+            </span>
+          </p>
+          <table>
+            <thead><tr><th>Seq</th><th>When</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+            <tbody>
+              ${data.entries.map(e => `
+                <tr>
+                  <td>${e.seq}</td>
+                  <td><code>${esc(e.created_at)}</code></td>
+                  <td>${esc(e.actor_email || 'system')}</td>
+                  <td><strong>${esc(e.action)}</strong></td>
+                  <td>${esc(e.details)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        bodyEl.innerHTML = `<p style="color:#fca5a5;">${esc(err.message)}</p>`;
+      }
+    }
+
+    async function loadAudit() {
+      try {
+        const data = await api('/api/audit');
+        const v = data.chain_verification;
+        document.getElementById('chainStatus').innerHTML = `
+          <span class="badge ${v.valid ? 'verified' : 'broken'}">
+            ${v.valid ? `Hash Chain Verified (${v.count} entries)` : `Integrity Broken at #${v.broken_seq}`}
+          </span>
+        `;
+        document.getElementById('auditTableBody').innerHTML = data.entries.map(e => `
+          <tr>
+            <td>${e.seq}</td>
+            <td><code>${esc(e.created_at)}</code></td>
+            <td>${esc(e.actor_email || 'anonymous')}</td>
+            <td><strong>${esc(e.action)}</strong></td>
+            <td><code>${esc(e.document_id || '—')}</code></td>
+            <td>${esc(e.details)}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    (async function init() {
+      try {
+        currentUser = await api('/api/auth/me');
+      } catch {
+        currentUser = null;
+      }
+      renderSession();
+    })();
+  </script>
+</body>
+</html>
