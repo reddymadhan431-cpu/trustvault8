@@ -510,20 +510,27 @@
       document.getElementById('viewerTitle').textContent = filename;
       bodyEl.innerHTML = '<p style="color:var(--muted);">Loading secure preview...</p>';
       document.getElementById('viewerModal').classList.add('open');
+      const normalizedType = contentType.split(';', 1)[0].trim().toLowerCase();
+      if (
+        normalizedType === 'application/pdf' ||
+        normalizedType === 'application/x-pdf' ||
+        filename.toLowerCase().endsWith('.pdf')
+      ) {
+        bodyEl.innerHTML = `<iframe src="/api/documents/${encodeURIComponent(docId)}/view" title="PDF preview" style="width:100%;height:60vh;border:none;border-radius:8px;"></iframe>`;
+        return;
+      }
       try {
         const res = await fetch(`/api/documents/${docId}/view`, { credentials: 'same-origin' });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.detail || 'Access denied');
         }
-        if (contentType.startsWith('image/')) {
+        const responseContentType = (res.headers.get('content-type') || contentType)
+          .split(';', 1)[0].trim().toLowerCase();
+        if (responseContentType.startsWith('image/')) {
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
           bodyEl.innerHTML = `<img src="${url}" style="max-width:100%; border-radius:8px;" alt="Preview" />`;
-        } else if (contentType === 'application/pdf') {
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          bodyEl.innerHTML = `<iframe src="${url}" style="width:100%;height:60vh;border:none;border-radius:8px;"></iframe>`;
         } else {
           const text = await res.text();
           bodyEl.innerHTML = `<pre class="viewer">${esc(text)}</pre>`;
