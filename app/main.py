@@ -41,7 +41,7 @@ def on_startup() -> None:
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -77,6 +77,17 @@ def _get_document_or_404(conn, doc_id: str):
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return doc
+
+
+def _document_media_type(doc):
+    content_type = doc["content_type"] or "application/octet-stream"
+    normalized_type = content_type.split(";", 1)[0].strip().lower()
+    if doc["filename"].lower().endswith(".pdf") or normalized_type in {
+        "application/pdf",
+        "application/x-pdf",
+    }:
+        return "application/pdf"
+    return content_type
 
 
 def _require_owner_or_admin(conn, doc_id: str, user: dict):
@@ -433,10 +444,11 @@ def view_document(doc_id: str, user: dict = Depends(require_user)):
         conn.commit()
         return Response(
             content=data,
-            media_type=doc["content_type"],
+            media_type=_document_media_type(doc),
             headers={
                 "Content-Disposition": f'inline; filename="{doc["filename"]}"',
                 "Cache-Control": "no-store",
+                "X-Frame-Options": "SAMEORIGIN",
             },
         )
     finally:
@@ -460,7 +472,7 @@ def download_document(doc_id: str, user: dict = Depends(require_user)):
         conn.commit()
         return Response(
             content=data,
-            media_type=doc["content_type"],
+            media_type=_document_media_type(doc),
             headers={
                 "Content-Disposition": f'attachment; filename="{doc["filename"]}"',
                 "Cache-Control": "no-store",
