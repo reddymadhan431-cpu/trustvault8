@@ -2,6 +2,10 @@
 
 Zero-trust document-sharing web application built with **FastAPI**, **SQLite**, and a responsive vanilla JS frontend.
 
+## Live Site
+
+[Open TrustVault](https://trustvault8.onrender.com)
+
 ## Security Guarantees
 - **G1 (Server-side authorization):** Every document metadata, view, download, share, revoke, and audit endpoint enforces session authentication and document-level authorization on the server.
 - **G2 (Immediate revocation):** Revoking a share updates `revoked_at` in SQLite; the next request to any endpoint immediately returns `403 Forbidden`.
