@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+import pymupdf
 
 
 class TrustVaultSecurityTests(unittest.TestCase):
@@ -138,6 +139,48 @@ class TrustVaultSecurityTests(unittest.TestCase):
         self.assertEqual(download.headers["content-type"], "application/pdf")
         self.assertTrue(download.headers["content-disposition"].startswith("attachment;"))
         self.assertEqual(download.content, pdf_bytes)
+
+    def test_view_only_pdf_uses_rendered_pages_and_blocks_original_file(self):
+        pdf = pymupdf.open()
+        page = pdf.new_page()
+        page.insert_text((72, 72), "Confidential preview")
+        pdf_bytes = pdf.tobytes()
+        pdf.close()
+
+        upload = self.owner_client.post(
+            "/api/documents",
+            files={"file": ("view-only.pdf", pdf_bytes, "application/pdf")},
+        )
+        self.assertEqual(upload.status_code, 201)
+        doc_id = upload.json()["id"]
+
+        share = self.owner_client.post(
+            f"/api/documents/{doc_id}/shares",
+            json={"email": "bob@example.com", "permission": "view"},
+        )
+        self.assertEqual(share.status_code, 201)
+
+        preview_info = self.colleague_client.get(f"/api/documents/{doc_id}/preview")
+        self.assertEqual(preview_info.status_code, 200)
+        self.assertEqual(preview_info.json()["page_count"], 1)
+
+        preview_page = self.colleague_client.get(f"/api/documents/{doc_id}/preview/1")
+        self.assertEqual(preview_page.status_code, 200)
+        self.assertEqual(preview_page.headers["content-type"], "image/png")
+        self.assertEqual(preview_page.content[:8], b"\x89PNG\r\n\x1a\n")
+
+        self.assertEqual(
+            self.colleague_client.get(f"/api/documents/{doc_id}/view").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.colleague_client.get(f"/api/documents/{doc_id}/download").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.colleague_client.get(f"/api/documents/{doc_id}/preview/2").status_code,
+            404,
+        )
 
     def test_g4_owners_only_control(self):
         # Even after Bob receives download permission, Bob cannot share, revoke, delete, or read doc audit
