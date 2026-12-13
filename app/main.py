@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, Up
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import pymupdf
 
 from app.audit import record_audit, verify_audit_chain
 from app.auth import (
@@ -88,6 +89,10 @@ def _document_media_type(doc):
     }:
         return "application/pdf"
     return content_type
+
+
+def _is_pdf_document(doc):
+    return _document_media_type(doc) == "application/pdf"
 
 
 def _require_owner_or_admin(conn, doc_id: str, user: dict):
@@ -431,7 +436,9 @@ def get_document_metadata(doc_id: str, user: dict = Depends(require_user)):
 def view_document(doc_id: str, user: dict = Depends(require_user)):
     conn = get_connection()
     try:
-        doc, _ = _authorize_document(conn, doc_id, user, required_level="view")
+        doc, effective_perm = _authorize_document(conn, doc_id, user, required_level="view")
+        if _is_pdf_document(doc) and effective_perm == "view":
+            doc, _ = _authorize_document(conn, doc_id, user, required_level="download")
         data = read_file_bytes(doc["storage_key"])
         record_audit(
             conn,
@@ -447,6 +454,91 @@ def view_document(doc_id: str, user: dict = Depends(require_user)):
             media_type=_document_media_type(doc),
             headers={
                 "Content-Disposition": f'inline; filename="{doc["filename"]}"',
+                "Cache-Control": "no-store",
+                "X-Frame-Options": "SAMEORIGIN",
+            },
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/documents/{doc_id}/preview")
+def get_pdf_preview_info(doc_id: str, user: dict = Depends(require_user)):
+    conn = get_connection()
+    try:
+        doc, _ = _authorize_document(conn, doc_id, user, required_level="view")
+        if not _is_pdf_document(doc):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Rendered previews are only available for PDF documents",
+            )
+        data = read_file_bytes(doc["storage_key"])
+        try:
+            with pymupdf.open(stream=data, filetype="pdf") as pdf:
+                page_count = pdf.page_count
+        except pymupdf.FileDataError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This PDF cannot be previewed",
+            ) from exc
+        if page_count < 1:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This PDF has no pages to preview",
+            )
+        return {"page_count": page_count}
+    finally:
+        conn.close()
+
+
+@app.get("/api/documents/{doc_id}/preview/{page_number}")
+def get_pdf_preview_page(doc_id: str, page_number: int, user: dict = Depends(require_user)):
+    conn = get_connection()
+    try:
+        doc, _ = _authorize_document(conn, doc_id, user, required_level="view")
+        if not _is_pdf_document(doc):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Rendered previews are only available for PDF documents",
+            )
+        data = read_file_bytes(doc["storage_key"])
+        try:
+            with pymupdf.open(stream=data, filetype="pdf") as pdf:
+                if page_number < 1 or page_number > pdf.page_count:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="PDF page not found",
+                    )
+                page = pdf.load_page(page_number - 1)
+                page_rect = page.rect
+                if page_rect.width <= 0 or page_rect.height <= 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="This PDF page cannot be previewed",
+                    )
+                scale = min(1.5, 4096 / max(page_rect.width, page_rect.height))
+                image = page.get_pixmap(
+                    matrix=pymupdf.Matrix(scale, scale),
+                    alpha=False,
+                ).tobytes("png")
+        except pymupdf.FileDataError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This PDF cannot be previewed",
+            ) from exc
+        record_audit(
+            conn,
+            actor_id=user["id"],
+            actor_email=user["email"],
+            action="VIEW",
+            document_id=doc_id,
+            details=f"Viewed page {page_number} of '{doc['filename']}'",
+        )
+        conn.commit()
+        return Response(
+            content=image,
+            media_type="image/png",
+            headers={
                 "Cache-Control": "no-store",
                 "X-Frame-Options": "SAMEORIGIN",
             },
